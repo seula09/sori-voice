@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Sori · AI 음성 대화</title>
+<title>Sori · 로컬 음성 대화</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%23fc5b28'/%3E%3Cpath stroke='white' stroke-linecap='round' stroke-width='3' d='M10 18v5M15 12v16M20 9v22M25 15v11M30 18v5'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important}
@@ -80,23 +80,24 @@ h1{font-size:25px}#hint{font-size:14px;margin-top:6px}.controls{margin-top:19px}
 </head>
 <body>
 <header><div class="wrap">
-<div class="brand"><i data-i="logo"></i>Sori<span>AI 음성 대화</span></div>
-<div class="tools"><button id="badge">체험 모드</button><button class="pill" id="settings"><i data-i="gear"></i>설정</button></div>
+<div class="brand"><i data-i="logo"></i>Sori<span>로컬 음성 대화</span></div>
+<div class="tools"><button id="badge">로컬 AI</button><button class="pill" id="settings"><i data-i="gear"></i>설정</button></div>
 </div></header>
 <div class="wrap">
 <main>
 <section class="studio" aria-label="음성 대화">
 <div class="modes" role="group" aria-label="대화 방식">
-<button id="direct" aria-pressed="true"><i data-i="wave"></i>실시간 음성</button>
+<button id="direct" aria-pressed="true"><i data-i="wave"></i>음성 모델</button>
 <button id="chain" aria-pressed="false"><i data-i="text"></i>STT + TTS</button>
 </div>
 <div class="art"><canvas id="orb" aria-hidden="true"></canvas></div>
-<h1 id="state" aria-live="polite">무엇이든 말해보세요</h1>
-<p id="hint">마이크를 켜면 자연스럽게 대화를 이어갈 수 있어요.</p>
+<h1 id="state" aria-live="polite">내 기기에서 대화하기</h1>
+<p id="hint">처음 한 번은 모델을 내려받아야 해요.</p>
 <div class="controls">
-<button id="start"><i data-i="mic"></i>대화 시작</button>
+<button id="start"><i data-i="mic"></i>모델 불러오기</button>
 <button id="sound" aria-label="소리 끄기" title="소리 끄기"><i data-i="vol"></i></button>
 </div>
+<progress hidden id="bar" max="100" style="margin-top:14px;accent-color:#f45420;width:50%"></progress>
 <div id="notice" role="alert"></div>
 </section>
 <section class="panel" aria-label="대화 기록">
@@ -113,398 +114,25 @@ h1{font-size:25px}#hint{font-size:14px;margin-top:6px}.controls{margin-top:19px}
 <button id="send" aria-label="전송" disabled><i data-i="up"></i></button></form>
 </section>
 </main>
-<footer><span><i data-i="shield"></i>대화 기록은 이 탭에서만 볼 수 있어요.</span><span id="disclosure">체험 모드에서는 예시 답변을 합성 음성으로 읽어요.</span></footer>
+<footer><span><i data-i="shield"></i>대화 기록은 이 탭에서만 볼 수 있어요.</span><span id="disclosure">생성한 답변은 기기의 한국어 음성으로 읽어요.</span></footer>
 </div>
 <dialog id="config" aria-labelledby="configTitle">
 <div class="line"><h2 id="configTitle">대화 설정</h2><button class="icon" id="close" aria-label="닫기"><i data-i="close"></i></button></div>
 <form id="prefs">
 <p id="explain"></p>
-<label id="auth" hidden>접속 암호<input id="pw" type="password" placeholder="서버에서 지정한 암호" autocomplete="off"></label>
-<button type="button" hidden id="logout">체험 모드로 전환</button>
+<label for="device">연산 장치</label>
+<select id="device" style="width:100%;padding:9px;border:1px solid #ccc;border-radius:10px;background:white">
+<option value="auto">WebGPU 우선 · 고성능 GPU 요청</option>
+<option value="cpu">CPU · STT + TTS 전용</option>
+</select>
+<p id="voiceInfo"></p>
 <label for="speed">합성 음성 속도　<output id="speedLabel">1.0×</output></label>
 <input id="speed" type="range" min=".7" max="1.4" step=".1" value="1">
-<div class="sub">음성 속도는 체험 모드와 STT + TTS에 적용돼요. 체험 모드에서는 브라우저의 음성 서비스를 사용하며, AI 연결 시 음성과 대화가 OpenAI로 전송돼요. 민감한 정보는 입력하지 마세요.</div>
+<div class="sub">첫 실행 시 Hugging Face에서 모델을 다운로드합니다. 모델은 브라우저가 허용하는 범위에서 캐시됩니다. 음성과 대화 내용은 이 기기에서 처리합니다.</div>
 <div id="message" role="alert"></div>
 <button class="solid" id="apply">확인</button>
 </form>
 </dialog>
 <dialog id="confirm"><h2>대화 기록을 지울까요?</h2><p>진행 중인 대화가 종료되고 이 탭에 있는 기록이 모두 사라져요.</p><div class="group" style="gap:12px"><button class="pill" id="back">취소</button><button class="solid" style="flex:1;margin:0" id="remove">삭제</button></div></dialog>
-<audio id="remote" autoplay playsinline></audio>
-<script>
-const $=id=>document.getElementById(id);
-const icons={
-logo:'M2 10v4M7 6v12M12 3v18M17 7v10M22 10v4',
-wave:'M2 10v4M6 7v10M10 3v18M14 8v8M18 5v14M22 10v4',
-text:'M4 5h16v4H4zM4 13h10m-10 5h7m6-5v7m-3-3h6',
-gear:'M10 2h4l.7 2.5 2 .9 2.4-1.1 2 3.4-1.9 1.9.3 2.4 2 1.6-1 3.8h-2.7l-1.5 1.5-.3 2.6H9l-.5-2.6-1.6-1.2-2.5.4-1.8-3.5 1.8-2-.1-2.4-2-1.7 1.9-3.8 2.6.8 2.4-1z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
-mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3',
-vol:'M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
-mute:'M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6',
-chat:'M3 6q0-3 3-3h12q3 0 3 3v9q0 3-3 3H9l-6 3zM7 8.5h10M7 12.5h6',
-download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
-trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
-sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
-bulb:'M9 18h6m-5 3h4M9 15c0-2-4-3-4-7a7 7 0 0 1 14 0c0 4-4 5-4 7z',
-globe:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20',
-up:'M12 20V4m-7 7 7-7 7 7',shield:'M12 2L4 5v6q0 7 8 11 8-4 8-11V5zM9 12l2 2 4-4',close:'M5 5l14 14M5 19 19 5',stop:'M6 6H18V18H6Z',check:'M4 12l5 5L20 6'
-};
-function icon(name){return '<svg aria-hidden="true" class="'+name+'" viewBox="0 0 24 24"><path '+(name==='stop'?'fill="currentColor" ':'')+'d="'+icons[name]+'"/></svg>'}
-document.querySelectorAll('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i));
-let mode='direct', phase='idle', connected=false, available=false, secret='', muted=false, speed=1;
-let stream,recorder,recognition,pc,dc,timer,controller,session=0,ctxAudio,analyser,level=0;
-let speechId=0,history=[],messages=new Map(),activeSpeech;
-const draft=$('draft'),log=$('log'),remote=$('remote');
-const preview='체험 모드에서는 예시 답변을 합성 음성으로 읽어요.';
-const greeting='안녕하세요! 저는 소리예요.\n오늘은 어떤 이야기를 나눠 볼까요?';
-
-// The animated surface is generated locally. Its amplitude follows microphone volume.
-const canvas=$('orb'),ctx=canvas.getContext('2d');
-const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-const tau=2*Math.PI, {sin,cos}=Math;
-const data=new Uint8Array(256);
-let last=-100,dirty=true;
-new ResizeObserver(()=>dirty=true).observe(canvas);
-function paint(ms){
-  requestAnimationFrame(paint);
-  if(!dirty&&(reduce.matches||ms-last<(phase==='idle'?65:33)))return;
-  last=ms;dirty=false;
-  const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(2,devicePixelRatio||1);
-  if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
-    canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
-  }
-  if(!w||!h)return;
-  if(analyser){analyser.getByteTimeDomainData(data);let peak=0;for(const v of data)peak=Math.max(peak,Math.abs(v-128));level=level*.75+.25*Math.min(1,peak/42)}
-  else level*=.8;
-  const t=reduce.matches?.7:ms*.00026,voice=phase==='speaking'?.55+.4*sin(13*t):level;
-  const r=Math.min(w*.307,h*.374,184)*(1+.015*sin(t*2)+.048*voice);
-  ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);ctx.translate(w/2,h/2);
-  const haze=ctx.createRadialGradient(0,0,r*.3,0,0,r*1.43);
-  haze.addColorStop(0,'#ffb68a55');haze.addColorStop(.65,'#ffb98126');haze.addColorStop(1,'#ffce9c00');
-  ctx.fillStyle=haze;ctx.fillRect(-w/2,-h/2,w,h);
-  ctx.lineCap='round';
-  for(let sign of [-1,1]){
-    for(let j=0;j<36;j++){
-      let x=r*1.14+j*6;if(x>w*.49)break;
-      const z=1-j/36;let y=1+Math.pow(z,1.7)*(4+voice*25)*(1+sin(j*.46+sign*t*4))*(.7+.3*cos(j*7));
-      ctx.strokeStyle='rgba(241,124,72,'+z*.54+')';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sign*x,-y);ctx.lineTo(sign*x,y);ctx.stroke();
-    }
-  }
-  ctx.scale(r,r);
-  const sheen=ctx.createLinearGradient(-.45,-.9,.36,1);
-  sheen.addColorStop(0,'#ffbd5b');sheen.addColorStop(.35,'#ff8238');sheen.addColorStop(.69,'#fe4828');sheen.addColorStop(1,'#ef3153');
-  const light=ctx.createRadialGradient(-.32,-.44,.04,0,0,1);
-  light.addColorStop(0,'#fff6d5');light.addColorStop(.36,'#ffd59c');light.addColorStop(.68,'#ff9663');light.addColorStop(1,'#ff5632');
-  ctx.globalAlpha=.58;ctx.fillStyle=light;ctx.beginPath();ctx.arc(0,0,.89,0,tau);ctx.fill();
-  for(let layer=0;layer<2;layer++){
-    ctx.strokeStyle=layer?'white':sheen;
-    ctx.lineWidth=(layer?.64:1.02)/r;
-    for(let i=0;i<=130;i++){
-      let p=i/130,b=p*tau;
-      ctx.globalAlpha=layer?.26:.59;
-      ctx.beginPath();
-      for(let k=0;k<=220;k++){
-        const a=k*tau/220, f=a+sin(b+t)*.27;
-        const rad=.71+.245*cos(b)+(.11+.045*voice)*sin(3*a+b+t)+.062*cos(2*a-b*2-t*.6)+.037*sin(5*a+2*b+t);
-        const x=cos(f)*rad+.113*sin(2*b+t)+.035*cos(a+t);
-        const y=sin(f)*rad+.156*cos(b+t*.8)+.063*sin(2*a+b*2+t);
-        if(k===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-      }
-      ctx.closePath();ctx.stroke();
-    }
-    ctx.rotate(.011);
-  }
-  ctx.globalAlpha=1;
-}
-requestAnimationFrame(paint);
-function notify(text=''){$('notice').textContent=text}
-function refresh(){
-  dirty=true;
-  const real=mode==='direct',live=!!dc&&dc.readyState==='open';
-  const states={
-    idle:real?['무엇이든 말해보세요','마이크를 켜면 자연스럽게 대화를 이어갈 수 있어요.','대화 시작']:
-      ['말한 내용을 확인해 보세요','음성을 글로 바꾼 뒤 수정해서 보낼 수 있어요.','음성 입력'],
-    opening:['마이크 연결 중','브라우저에서 마이크 사용을 허용해 주세요.','취소'],
-    linking:['연결하는 중이에요','음성 대화를 준비하고 있어요.','취소'],
-    listening:['듣고 있어요',real?'말을 마치면 소리가 대답해요.':'말을 마치면 입력 완료를 눌러 주세요.',real?'대화 종료':'입력 완료'],
-    transcribing:['글로 바꾸고 있어요','잠시만 기다려 주세요.','취소'],
-    thinking:['생각하고 있어요','답변을 준비하고 있어요.',live?'대화 종료':'취소'],
-    speaking:['답변 중이에요',live?'중간에 말씀하셔도 괜찮아요.':'합성 음성으로 답변을 읽고 있어요.',live?'대화 종료':'읽기 중지'],
-    edit:['문장을 확인해 주세요','입력창에서 수정한 뒤 화살표를 눌러 보내세요.','다시 녹음']
-  };
-  const [title,hint,label]=states[phase],idle=['edit','idle'].includes(phase);
-  $('state').textContent=title;$('hint').textContent=hint;
-  $('start').innerHTML=icon(idle?'mic':phase==='listening'&&!real?'check':'stop')+label;
-  $('start').classList.toggle('stop',!idle);
-  $('direct').setAttribute('aria-pressed',real);$('chain').setAttribute('aria-pressed',!real);
-  $('badge').textContent=connected?'AI 연결됨':available?'AI 연결하기':'체험 모드';
-  $('badge').classList.toggle('live',connected);
-  $('disclosure').textContent=connected?'OpenAI를 사용하며 AI가 만든 음성이 재생돼요.':preview;
-  draft.disabled=!(idle||(phase==='listening'&&live));
-  $('send').disabled=draft.disabled||!draft.value.trim();
-  $('suggestions').hidden=history.length>0||!idle||!!draft.value;
-  $('save').disabled=$('erase').disabled=history.length===0&&!draft.value&&idle;
-}
-function showPhase(p){phase=p;refresh()}
-function add(role,content,id,remember=true){
-  let entry=id&&messages.get(id);
-  if(!entry){
-    const node=document.createElement('article'),who=document.createElement('div'),time=document.createElement('time'),bubble=document.createElement('div');
-    node.className='msg '+role;who.className='who';
-    who.innerHTML=role==='user'?'나':'<span class="avatar">'+icon('logo')+'</span>Sori';
-    time.textContent=new Date().toTimeString().slice(0,5);
-    who.append(time);bubble.className='bubble';node.append(who,bubble);log.append(node);
-    entry={role,content,bubble,at:time.textContent};
-    if(remember)history.push(entry);
-    if(id)messages.set(id,entry);
-  }
-  entry.content=content;entry.bubble.textContent=content;
-  $('suggestions').hidden=true;log.scrollTop=log.scrollHeight;return entry;
-}
-function setDraft(text){
-  draft.value=text;draft.style.height='36px';draft.style.height=draft.scrollHeight+'px';refresh()
-}
-function stopTracks(){
-  stream?.getTracks().forEach(t=>t.stop());stream=null;analyser=null;ctxAudio?.close().catch(()=>{});ctxAudio=null
-}
-function silence(){speechId++;window.speechSynthesis?.cancel();activeSpeech=null}
-function stop(){
-  session++;clearTimeout(timer);clearTimeout(speechTimer);controller?.abort();controller=null;
-  silence();recognition?.abort();recognition=null;
-  if(recorder?.state==='recording')recorder.stop();recorder=null;
-  if(pc){dc?.close();pc.close()}dc=null;pc=null;remote.srcObject=null;
-  stopTracks();messages.clear();showPhase('idle')
-}
-function reset(){
-  stop();history=[];log.replaceChildren();add('assistant',greeting,null,false);setDraft('');notify()
-}
-function switchTo(m){
-  if(mode===m)return;
-  stop();notify();mode=m;refresh()
-}
-$('direct').onclick=()=>switchTo('direct');$('chain').onclick=()=>switchTo('chain');
-$('erase').onclick=()=>$('confirm').showModal();$('back').onclick=()=>$('confirm').close();
-$('remove').onclick=()=>{$('confirm').close();reset()};
-$('save').onclick=()=>{
-  const lines=history.map(m=>'['+m.at+'] '+(m.role==='user'?'나':'Sori')+'  '+m.content);
-  if(draft.value.trim())lines.push('[보내기 전] '+draft.value);
-  if(!lines.length){notify('저장할 대화가 아직 없어요.');return}
-  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n\n')],{type:'text/plain;charset=utf-8'}));
-  link.download='Sori-'+new Date().toISOString().slice(0,10)+'.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
-};
-let speechTimer;
-$('sound').onclick=()=>{
-  muted=!muted;remote.muted=muted;$('sound').innerHTML=icon(muted?'mute':'vol');
-  $('sound').title=muted?'소리 켜기':'소리 끄기';$('sound').setAttribute('aria-label',$('sound').title);
-  if(muted&&phase==='speaking'&&!pc)stop();
-  if(!muted&&remote.srcObject)remote.play().catch(()=>notify('브라우저에서 소리 재생을 허용해 주세요.'))
-};
-function say(text,resume){
-  const n=++speechId;
-  const done=(warn='')=>{
-    if(speechId!==n)return;speechId++;clearTimeout(speechTimer);activeSpeech=null;
-    if(warn)notify(warn);
-    showPhase('idle');
-    if(resume&&!warn){const v=session;timer=setTimeout(()=>{if(session===v&&phase==='idle')begin()},420)}
-  };
-  if(muted)return done();
-  if(!window.speechSynthesis)return done('이 브라우저에서는 음성 읽기를 지원하지 않아요.');
-  showPhase('speaking');
-  const u=activeSpeech=new SpeechSynthesisUtterance(text);
-  u.lang='ko-KR';u.rate=speed;
-  const korean=speechSynthesis.getVoices().find(v=>v.lang.toLowerCase().startsWith('ko'));
-  if(korean)u.voice=korean;
-  u.onend=()=>done();u.onerror=()=>done('음성 재생에 실패했어요. 기기의 한국어 음성을 확인해 주세요.');
-  speechTimer=setTimeout(()=>{done('음성 재생을 종료했어요.');silence()},90000);
-  speechSynthesis.speak(u);
-}
-function example(text){
-  if(/발표|연습/.test(text))return '첫 문장부터 연습해 볼까요? 먼저 주제와 발표를 듣는 사람이 누구인지 말해 주세요.';
-  if(/영어|hello/i.test(text))return 'Hello! How was your day? 오늘 하루가 어땠는지 영어로 한 문장만 말해 볼까요?';
-  if(/한마디|응원|오늘/.test(text))return '오늘은 미뤄 둔 일 하나를 딱 오 분만 시작해 보세요. 오 분 뒤에 멈춰도 괜찮아요.';
-  if(/안녕|반가|누구/.test(text))return '반가워요! 저는 소리예요. 발표 연습이나 영어 인사를 함께 해 볼까요?';
-  if(/시간|몇 시/.test(text))return '지금은 '+new Date().toLocaleTimeString('ko-KR',{hour:'numeric',minute:'numeric'})+'예요.';
-  if(/고마|감사/.test(text))return '천만에요. 다음에 또 이야기해요!';
-  return '말씀 잘 들었어요. 지금은 체험 모드예요. “발표 연습 도와줘”라고 해 보세요.';
-}
-async function api(path,body,type,key=secret){
-  const ctl=controller=new AbortController(),timeout=setTimeout(()=>ctl.abort(),48000);
-  try{
-    const r=await fetch('/api/'+path,{method:'POST',body,headers:{'Content-Type':type,Authorization:'Bearer '+encodeURIComponent(key)},signal:ctl.signal});
-    if(!r.ok)throw new Error((await r.json().catch(()=>null))?.error||'서버 연결을 확인해 주세요.');
-    return path==='session'?await r.text():await r.json()
-  }catch(e){throw new Error(e.name==='AbortError'?'연결 시간이 초과됐어요.':e.name==='TypeError'?'네트워크 연결을 확인해 주세요.':e.message)}
-  finally{clearTimeout(timeout);if(ctl===controller)controller=null}
-}
-async function submit(text,resume=false){
-  text=text.trim().slice(0,1200);if(!text)return;
-  clearTimeout(timer);notify();const token=session;
-  add('user',text);setDraft('');showPhase('thinking');
-  try{
-    if(dc?.readyState==='open'){
-      dc.send(JSON.stringify({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text}]}}));
-      dc.send(JSON.stringify({type:'response.create'}));return
-    }
-    const body={messages:history.slice(-12).map(m=>({role:m.role,content:m.content.slice(0,1200)}))};
-    const answer=connected?(await api('chat',JSON.stringify(body),'application/json')).text:example(text);
-    if(token!==session)return;
-    add('assistant',answer);say(answer,resume)
-  }catch(e){if(token===session){stop();notify(e.message);setDraft(text)}}
-}
-draft.oninput=()=>{if(phase==='edit'&&!draft.value)phase='idle';draft.style.height='36px';draft.style.height=draft.scrollHeight+'px';refresh()};
-draft.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('composer').requestSubmit()}};
-$('composer').onsubmit=e=>{e.preventDefault();if(!draft.disabled)submit(draft.value)};
-document.querySelectorAll('#suggestions button').forEach(b=>b.onclick=()=>submit(b.textContent));
-function edit(text){
-  if(!text.trim()){stop();notify('말소리가 들리지 않았어요. 다시 녹음해 주세요.');return}
-  showPhase('edit');setDraft(text.trim().slice(0,1200));draft.focus();
-  if(text.length>1200)notify('한 번에 1,200자까지 보낼 수 있어요. 앞부분을 확인해 주세요.');
-  if(innerWidth<=760)draft.scrollIntoView({block:'center',behavior:'smooth'})
-}
-function demoListen(token){
-  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!Speech)throw Error('이 브라우저는 체험용 음성 인식을 지원하지 않아요. Chrome에서 열거나 글로 입력해 주세요.');
-  const rec=recognition=new Speech();
-  rec.lang='ko-KR';rec.interimResults=true;rec.continuous=false;
-  let transcript='';
-  rec.onstart=()=>{if(session===token)showPhase('listening')};
-  rec.onresult=e=>{
-    if(session!==token)return;
-    transcript=Array.from(e.results).map(r=>r[0].transcript).join(' ').trim();
-    $('hint').textContent=transcript.slice(-42);
-  };
-  rec.onerror=e=>{
-    if(session!==token)return;
-    const errors={'not-allowed':'마이크 권한을 허용하고 다시 시작해 주세요.','audio-capture':'사용 가능한 마이크가 없어요.','no-speech':'말소리를 인식하지 못했어요. 다시 시작해 주세요.',network:'음성 인식 서비스에 연결할 수 없어요. Chrome 또는 텍스트 입력을 사용해 주세요.'};
-    stop();notify(errors[e.error]||'음성 인식이 중단됐어요. 글로 입력할 수도 있어요.')
-  };
-  rec.onend=()=>{
-    if(session!==token)return;
-    recognition=null;
-    if(!transcript){stop();notify('말소리를 인식하지 못했어요. 다시 시작해 주세요.');return}
-    if(mode==='chain')edit(transcript);else submit(transcript,true)
-  };
-  rec.start()
-}
-function record(token){
-  if(!window.MediaRecorder)throw Error('녹음을 지원하는 최신 브라우저에서 열어 주세요.');
-  const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
-  if(!mime)throw Error('지원되는 녹음 형식이 없어요. Chrome 또는 Safari에서 열어 주세요.');
-  const rec=recorder=new MediaRecorder(stream,{mimeType:mime}),parts=[];
-  rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
-  rec.onerror=()=>{if(token===session){stop();notify('녹음 오류가 발생했어요. 다시 시도해 주세요.')}};
-  rec.onstop=async()=>{
-    if(session!==token)return;
-    clearTimeout(timer);recorder=null;stopTracks();showPhase('transcribing');
-    try{
-      const result=await api('transcribe',new Blob(parts,{type:mime}),mime);
-      if(token===session)edit(result.text)
-    }catch(e){if(token===session){stop();notify(e.message)}}
-  };
-  rec.start();showPhase('listening');$('hint').textContent='최대 60초까지 녹음해요. 마치면 입력 완료를 눌러 주세요.';
-  timer=setTimeout(()=>{if(rec.state==='recording')rec.stop()},60000)
-}
-function eventFromAI(e){
-  const id=e.item_id||e.response_id;
-  switch(e.type){
-    case 'input_audio_buffer.speech_started':showPhase('listening');$('hint').textContent='지금 말씀하고 계세요.';break;
-    case 'input_audio_buffer.speech_stopped':showPhase('thinking');break;
-    case 'input_audio_buffer.committed':
-      if(id&&!messages.has(id))add('user','인식 중…',id);break;
-    case 'conversation.item.input_audio_transcription.completed':
-      add('user',e.transcript||'음성을 인식하지 못했어요.',id);break;
-    case 'conversation.item.input_audio_transcription.failed':
-      add('user','음성 기록을 변환하지 못했어요.',id);break;
-    case 'response.output_audio_transcript.delta':
-      add('assistant',(messages.get(id)?.content||'')+(e.delta||''),id);break;
-    case 'response.output_audio_transcript.done':if(e.transcript)add('assistant',e.transcript,id);break;
-    case 'response.created':showPhase('thinking');break;
-    case 'output_audio_buffer.started':showPhase('speaking');break;
-    case 'output_audio_buffer.stopped':case 'output_audio_buffer.cleared':showPhase('listening');break;
-    case 'response.done':
-      if(phase==='thinking')showPhase('listening');
-      if(e.response?.status==='failed')notify('음성 답변을 생성하지 못했어요. 설정과 API 한도를 확인해 주세요.');
-      break;
-    case 'error':stop();notify('음성 연결 중 오류가 발생했어요. 서버의 음성 모델 설정을 확인해 주세요.');break;
-  }
-}
-async function realtime(token){
-  showPhase('linking');
-  const peer=pc=new RTCPeerConnection(),channel=dc=peer.createDataChannel('oai-events');
-  peer.addTrack(stream.getAudioTracks()[0],stream);
-  peer.ontrack=e=>{
-    if(token!==session)return;
-    remote.srcObject=e.streams[0]||new MediaStream([e.track]);remote.muted=muted;
-    remote.play().catch(()=>{if(token===session)notify('자동 재생이 차단됐어요. 소리 버튼을 껐다가 켜 주세요.')})
-  };
-  const fail=()=>{if(session===token){stop();notify('연결이 끊겼어요. 다시 대화를 시작해 주세요.')}};
-  peer.onconnectionstatechange=()=>{if(['failed','disconnected','closed'].includes(peer.connectionState))fail()};
-  channel.onclose=channel.onerror=fail;
-  channel.onopen=()=>{if(token===session){clearTimeout(timer);showPhase('listening')}};
-  channel.onmessage=e=>{if(token===session){try{eventFromAI(JSON.parse(e.data))}catch{fail()}}};
-  const offer=await peer.createOffer();await peer.setLocalDescription(offer);
-  if(token!==session)return;
-  const sdp=await api('session',offer.sdp,'application/sdp');
-  if(token!==session)return;
-  timer=setTimeout(fail,20000);
-  await peer.setRemoteDescription({type:'answer',sdp})
-}
-async function begin(){
-  stop();notify();showPhase('opening');
-  const token=session;
-  try{
-    if(!connected){demoListen(token);return}
-    if(!navigator.mediaDevices?.getUserMedia)throw Error('마이크는 HTTPS 또는 localhost에서 사용할 수 있어요.');
-    const local=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
-    if(session!==token){local.getTracks().forEach(t=>t.stop());return}
-    stream=local;
-    try{
-      ctxAudio=new AudioContext();analyser=ctxAudio.createAnalyser();analyser.fftSize=256;
-      ctxAudio.createMediaStreamSource(stream).connect(analyser)
-    }catch{analyser=null}
-    if(mode==='chain')record(token);else await realtime(token)
-  }catch(e){
-    if(token!==session)return;
-    const errors={NotAllowedError:'브라우저에서 마이크 사용을 허용해 주세요.',NotFoundError:'연결된 마이크를 찾을 수 없어요.',NotReadableError:'다른 앱이 마이크를 사용 중인지 확인해 주세요.'};
-    stop();notify(errors[e.name]||e.message)
-  }
-}
-$('start').onclick=()=>{
-  if(['idle','edit'].includes(phase))begin();
-  else if(phase==='listening'&&mode==='chain'){
-    showPhase('transcribing');if(recognition)recognition.stop();else if(recorder?.state==='recording')recorder.stop();
-  }else stop()
-};
-function settings(){
-  if(phase!=='idle'&&phase!=='edit')stop();
-  $('message').textContent='';$('pw').value='';$('speed').value=speed;$('speed').oninput();
-  $('auth').hidden=!available||connected;$('logout').hidden=!connected;
-  $('explain').textContent=connected?'AI에 연결됐어요. 실시간 음성은 말을 마치면 바로 답하고, STT + TTS는 인식된 글을 직접 확인한 뒤 전송해요.':
-    available?'체험 모드에서는 예시 답변만 제공해요. 실제 AI를 사용하려면 관리자가 설정한 접속 암호를 입력하세요. API 사용료가 발생할 수 있어요.':
-    '체험 모드에서는 마이크와 예시 답변을 시험할 수 있어요. 실제 AI를 사용하려면 Cloudflare Worker에 OPENAI_API_KEY와 APP_PASSWORD를 설정하고 새로고침하세요.';
-  $('apply').textContent=available&&!connected?'설정 저장 및 연결':'확인';
-  $('config').showModal()
-}
-$('settings').onclick=$('badge').onclick=settings;
-$('close').onclick=()=>$('config').close();
-$('config').onclose=()=>{$('pw').value='';controller?.abort()};
-$('speed').oninput=()=>{$('speedLabel').textContent=Number($('speed').value).toFixed(1)+'×'};
-$('logout').onclick=()=>{secret='';connected=false;reset();$('config').close()};
-$('prefs').onsubmit=async e=>{
-  e.preventDefault();const val=$('pw').value.trim();
-  $('apply').disabled=true;
-  try{
-    if(available&&!connected&&val){
-      await api('check','','text/plain',val);
-      if(!$('config').open)return;
-      secret=val;connected=true;reset()
-    }
-    speed=Number($('speed').value);$('config').close()
-  }catch(e){$('message').textContent=e.message}
-  finally{$('apply').disabled=false}
-};
-window.addEventListener('pagehide',()=>{stop();secret='';connected=false;refresh()});
-reset();
-if(/^https?:$/.test(location.protocol))fetch('/api/status',{cache:'no-store'}).then(r=>r.json()).then(d=>{available=d.ready===true;refresh()}).catch(()=>notify('서버에 연결되지 않아 체험 모드로 실행해요.'));
-</script>
-</body>
-</html>
+<script type="module" src="./app.js"></script>
+</body></html>

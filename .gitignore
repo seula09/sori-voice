@@ -3,3 +3,11 @@ node_modules/
 .dev.vars*
 .env*
 .DS_Store
+dist/
+
+__pycache__/
+.venv/
+*.gguf
+*.onnx
+*.wav
+*.log

@@ -1,9 +1,8 @@
 {
-  "$schema":"./node_modules/wrangler/config-schema.json",
-  "name":"sori-voice",
-  "main":"worker.js",
-  "compatibility_date":"2026-06-01",
-  "assets":{"directory":"./public","binding":"ASSETS","run_worker_first":["/api/*"]},
-  "workers_dev":true,
-  "observability":{"enabled":false}
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sori-local",
+  "compatibility_date": "2026-06-01",
+  "assets": {"directory": "./dist"},
+  "workers_dev": true,
+  "observability": {"enabled": false}
 }
